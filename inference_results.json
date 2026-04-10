@@ -1,0 +1,17 @@
+{
+  "easy": {
+    "avg_reward": 15.0,
+    "resolved_count": 3,
+    "total_episodes": 3
+  },
+  "medium": {
+    "avg_reward": 18.0,
+    "resolved_count": 3,
+    "total_episodes": 3
+  },
+  "hard": {
+    "avg_reward": 15.0,
+    "resolved_count": 3,
+    "total_episodes": 3
+  }
+}

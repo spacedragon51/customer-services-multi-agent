@@ -1,0 +1,23 @@
+name: meta-customer-service
+version: 2.0.0
+description: Multi-Agent Customer Service System for Meta Hackathon
+
+entrypoint: server.app:app
+
+deployment:
+  type: docker
+  port: 7860
+
+resources:
+  cpu: 2
+  memory: 16Gi
+
+web_interface:
+  enabled: true
+  path: /web
+
+tags:
+  - openenv
+  - multi-agent
+  - customer-service
+  - meta-hackathon
