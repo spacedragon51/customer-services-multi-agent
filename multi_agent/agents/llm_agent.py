@@ -18,7 +18,7 @@ class LLMAgent(BaseAgent):
     def __init__(self, agent_id: str = "llm_assistant"):
         super().__init__(agent_id, AgentRole.LLM_ASSISTANT)
         self.capabilities.can_handle_difficulty = range(1, 6)
-        self._client = None  # Lazy initialization
+        self._client = None
         self._initialization_error = None
     
     def _get_client(self):
@@ -30,7 +30,6 @@ class LLMAgent(BaseAgent):
         if self._initialization_error:
             return None
         
-        # Only try to initialize when actually making an API call
         try:
             base_url = os.environ.get("API_BASE_URL")
             api_key = os.environ.get("API_KEY")
@@ -62,7 +61,7 @@ class LLMAgent(BaseAgent):
         return self._client
     
     def decide(self, observation: Dict[str, Any]) -> Dict[str, Any]:
-        """Decide action using LLM proxy (lazy initialization)."""
+        """Decide action using LLM proxy (returns dict)."""
         
         client = self._get_client()
         
@@ -70,6 +69,32 @@ class LLMAgent(BaseAgent):
             return self._llm_decision(observation, client)
         else:
             return self._fallback_decision(observation)
+    
+    def act(self, observation):
+        """
+        Act method for compatibility with inference.py.
+        Returns CustomerAction object directly.
+        """
+        # Convert observation to dict if needed
+        if hasattr(observation, 'ticket_id'):
+            obs_dict = {
+                "ticket_id": observation.ticket_id,
+                "query_text": observation.query_text,
+                "query_difficulty": observation.query_difficulty,
+                "sentiment": observation.sentiment,
+                "steps_taken": observation.steps_taken,
+                "conversation_history": observation.conversation_history
+            }
+        else:
+            obs_dict = observation
+        
+        decision = self.decide(obs_dict)
+        
+        from src.models import CustomerAction
+        return CustomerAction(
+            action_type=decision.get("action_type", 0),
+            response_text=decision.get("response_text", "")
+        )
     
     def _llm_decision(self, observation: Dict[str, Any], client) -> Dict[str, Any]:
         """Use LLM proxy for decision."""
