@@ -2,7 +2,7 @@ import os
 import sys
 import json
 from typing import Dict, Any
-
+from multi_agent.agents.llm_agent import LLMAgent
 # Ensure stdout prints immediately (no buffering)
 sys.stdout.reconfigure(line_buffering=True) # pyright: ignore[reportAttributeAccessIssue]
 
@@ -115,7 +115,7 @@ def main():
     print("# Multi-Agent Customer Service System", flush=True)
     print("#" * 60, flush=True)
     
-    agent = SimpleAgent()
+    agent = LLMAgent()
     results = []
     
     # Run tasks for each difficulty level
