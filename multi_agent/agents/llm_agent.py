@@ -1,34 +1,60 @@
-"""LLM-powered agent using OpenAI API for intelligent responses."""
+"""LLM-powered agent using the hackathon's LiteLLM proxy."""
 
-from multi_agent.base_agent import BaseAgent, AgentRole
-from typing import Dict, Any, Optional
 import os
 import json
+from typing import Dict, Any
+
+# Import the required OpenAI client
+try:
+    from openai import OpenAI
+except ImportError:
+    print("OpenAI library not installed. Please run: pip install openai")
+    OpenAI = None
+
+from multi_agent.base_agent import BaseAgent, AgentRole
 
 
 class LLMAgent(BaseAgent):
-    """Agent powered by GPT-4 for sophisticated responses."""
+    """
+    LLM agent that MUST use the hackathon's provided API proxy.
+    
+    CRITICAL: This agent uses the API_BASE_URL and API_KEY environment
+    variables injected by the validator. DO NOT hardcode API keys or
+    use a different provider.
+    """
     
     def __init__(self, agent_id: str = "llm_assistant"):
         super().__init__(agent_id, AgentRole.LLM_ASSISTANT)
         self.capabilities.can_handle_difficulty = range(1, 6)
         self.client = None
-        self._init_openai()
+        self._init_client()
     
-    def _init_openai(self):
-        """Initialize OpenAI client if API key available."""
-        try:
-            from openai import OpenAI
-            api_key = os.environ.get("OPENAI_API_KEY")
-            if api_key:
-                self.client = OpenAI(api_key=api_key)
-                print("✓ LLM Agent initialized with OpenAI")
-        except ImportError:
-            print("⚠️ OpenAI not available, LLM Agent using fallback")
+    def _init_client(self):
+        """
+        Initialize the OpenAI client using the hackathon's environment variables.
+        
+        The validator injects:
+        - API_BASE_URL: The proxy endpoint (e.g., https://llm-proxy.example.com)
+        - API_KEY: The API key for the proxy
+        """
+        # These are the exact environment variable names the validator uses
+        base_url = os.environ.get("API_BASE_URL")
+        api_key = os.environ.get("API_KEY")
+        
+        if base_url and api_key and OpenAI:
+            self.client = OpenAI(
+                base_url=base_url,
+                api_key=api_key
+            )
+            print(f"✓ LLM Agent initialized with hackathon proxy: {base_url}")
+        else:
+            print("⚠️ LLM Agent: API_BASE_URL or API_KEY not found. Using fallback.")
+            print("   (This is expected during local testing, but must work in production)")
+            self.client = None
     
     def decide(self, observation: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Use LLM to decide action and generate response.
+        Decide action using the hackathon's LLM proxy.
         """
         if self.client:
             return self._llm_decision(observation)
@@ -36,7 +62,7 @@ class LLMAgent(BaseAgent):
             return self._fallback_decision(observation)
     
     def _llm_decision(self, observation: Dict[str, Any]) -> Dict[str, Any]:
-        """Use GPT-4 for intelligent decision making."""
+        """Use the LLM proxy for intelligent decision making."""
         
         prompt = f"""
 You are a customer service AI agent. Analyze this ticket and decide the next action.
@@ -64,7 +90,7 @@ Respond with JSON: {{"action": 0-3, "response": "your response", "confidence": 0
         
         try:
             response = self.client.chat.completions.create( # pyright: ignore[reportOptionalMemberAccess]
-                model="gpt-3.5-turbo",
+                model="gpt-3.5-turbo",  # The proxy will map this to the correct model
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
                 max_tokens=150
@@ -80,11 +106,11 @@ Respond with JSON: {{"action": 0-3, "response": "your response", "confidence": 0
             }
             
         except Exception as e:
-            print(f"LLM error: {e}")
+            print(f"LLM proxy error: {e}")
             return self._fallback_decision(observation)
     
     def _fallback_decision(self, observation: Dict[str, Any]) -> Dict[str, Any]:
-        """Fallback when LLM unavailable."""
+        """Fallback when the LLM proxy is unavailable."""
         difficulty = observation.get("query_difficulty", 1)
         sentiment = observation.get("sentiment", 0)
         
