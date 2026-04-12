@@ -4,24 +4,16 @@ import os
 import json
 from typing import Dict, Any
 
-# Import the required OpenAI client
 try:
     from openai import OpenAI
 except ImportError:
-    print("OpenAI library not installed. Please run: pip install openai")
+    print("OpenAI library not installed")
     OpenAI = None
 
 from multi_agent.base_agent import BaseAgent, AgentRole
 
 
 class LLMAgent(BaseAgent):
-    """
-    LLM agent that MUST use the hackathon's provided API proxy.
-    
-    CRITICAL: This agent uses the API_BASE_URL and API_KEY environment
-    variables injected by the validator. DO NOT hardcode API keys or
-    use a different provider.
-    """
     
     def __init__(self, agent_id: str = "llm_assistant"):
         super().__init__(agent_id, AgentRole.LLM_ASSISTANT)
@@ -30,39 +22,63 @@ class LLMAgent(BaseAgent):
         self._init_client()
     
     def _init_client(self):
-        """
-        Initialize the OpenAI client using the hackathon's environment variables.
+        """Initialize client using hackathon environment variables."""
         
-        The validator injects:
-        - API_BASE_URL: The proxy endpoint (e.g., https://llm-proxy.example.com)
-        - API_KEY: The API key for the proxy
-        """
-        # These are the exact environment variable names the validator uses
-        base_url = os.environ.get("API_BASE_URL")
-        api_key = os.environ.get("API_KEY")
+        # Print all environment variables for debugging (starts with API_)
+        print("DEBUG: Checking environment variables...", flush=True)
+        for key, value in os.environ.items():
+            if key.startswith("API_"):
+                print(f"DEBUG: {key} = {value[:20]}..." if len(value) > 20 else f"DEBUG: {key} = {value}", flush=True)
+        
+        base_url = os.environ["API_BASE_URL"] 
+        api_key = os.environ["API_KEY"]
+        
+        print(f"DEBUG: API_BASE_URL = {base_url}", flush=True)
+        print(f"DEBUG: API_KEY present = {bool(api_key)}", flush=True)
         
         if base_url and api_key and OpenAI:
-            self.client = OpenAI(
-                base_url=base_url,
-                api_key=api_key
-            )
-            print(f"✓ LLM Agent initialized with hackathon proxy: {base_url}")
+            try:
+                self.client = OpenAI(
+                    base_url=base_url,
+                    api_key=api_key
+                )
+                print(f"✓ LLM Agent initialized with hackathon proxy", flush=True)
+                
+                # Test the connection with a simple call
+                try:
+                    test_response = self.client.chat.completions.create(
+                        model="gpt-3.5-turbo",
+                        messages=[{"role": "user", "content": "Say OK"}],
+                        max_tokens=5
+                    )
+                    print(f"✓ LLM proxy connection test passed", flush=True)
+                except Exception as e:
+                    print(f"⚠️ LLM proxy test failed: {e}", flush=True)
+                    
+            except Exception as e:
+                print(f"❌ Failed to initialize LLM client: {e}", flush=True)
+                self.client = None
         else:
-            print("⚠️ LLM Agent: API_BASE_URL or API_KEY not found. Using fallback.")
-            print("   (This is expected during local testing, but must work in production)")
+            print("⚠️ LLM Agent: API_BASE_URL or API_KEY not found", flush=True)
+            print(f"   API_BASE_URL: {'set' if base_url else 'NOT SET'}", flush=True)
+            print(f"   API_KEY: {'set' if api_key else 'NOT SET'}", flush=True)
+            print(f"   OpenAI available: {bool(OpenAI)}", flush=True)
             self.client = None
     
     def decide(self, observation: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Decide action using the hackathon's LLM proxy.
-        """
+        """Decide action using LLM proxy."""
+        
+        print(f"DEBUG: LLM Agent decide() called", flush=True)
+        
         if self.client:
+            print(f"DEBUG: Using LLM proxy for decision", flush=True)
             return self._llm_decision(observation)
         else:
+            print(f"DEBUG: Using fallback decision (no LLM client)", flush=True)
             return self._fallback_decision(observation)
     
     def _llm_decision(self, observation: Dict[str, Any]) -> Dict[str, Any]:
-        """Use the LLM proxy for intelligent decision making."""
+        """Use LLM proxy for decision."""
         
         prompt = f"""
 You are a customer service AI agent. Analyze this ticket and decide the next action.
@@ -70,9 +86,8 @@ You are a customer service AI agent. Analyze this ticket and decide the next act
 Ticket:
 - Query: {observation.get('query_text', '')}
 - Difficulty: {observation.get('query_difficulty', 1)}/5
-- Sentiment: {observation.get('sentiment', 0)} (-1=negative, 1=positive)
+- Sentiment: {observation.get('sentiment', 0)}
 - Steps taken: {observation.get('steps_taken', 0)}
-- Conversation history: {observation.get('conversation_history', [])}
 
 Actions:
 0 = Reply with answer
@@ -80,58 +95,41 @@ Actions:
 2 = Escalate to human
 3 = Request more information
 
-Rules:
-- If sentiment < -0.5 and difficulty > 3, escalate
-- If steps_taken > 3, try to resolve
-- Be empathetic and professional
-
-Respond with JSON: {{"action": 0-3, "response": "your response", "confidence": 0-1}}
+Respond with JSON: {{"action": 0-3, "response": "your response"}}
 """
         
         try:
+            print(f"DEBUG: Calling LLM proxy...", flush=True)
+            
             response = self.client.chat.completions.create( # pyright: ignore[reportOptionalMemberAccess]
-                model="gpt-3.5-turbo",  # The proxy will map this to the correct model
+                model="gpt-3.5-turbo",
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
-                max_tokens=150
+                max_tokens=100
             )
+            
+            print(f"DEBUG: LLM proxy responded", flush=True)
             
             result = json.loads(response.choices[0].message.content) # pyright: ignore[reportArgumentType]
             
             return {
                 "action_type": result.get("action", 0),
                 "response_text": result.get("response", "Thank you for your patience."),
-                "confidence": result.get("confidence", 0.8),
+                "confidence": 0.8,
                 "needs_escalation": result.get("action") == 2
             }
             
         except Exception as e:
-            print(f"LLM proxy error: {e}")
+            print(f"❌ LLM proxy error: {e}", flush=True)
             return self._fallback_decision(observation)
     
     def _fallback_decision(self, observation: Dict[str, Any]) -> Dict[str, Any]:
-        """Fallback when the LLM proxy is unavailable."""
+        """Fallback decision."""
         difficulty = observation.get("query_difficulty", 1)
-        sentiment = observation.get("sentiment", 0)
         
-        if sentiment < -0.5 and difficulty > 3:
-            return {
-                "action_type": 2,
-                "response_text": "I'm escalating this to a senior support agent who can better assist you.",
-                "confidence": 0.9,
-                "needs_escalation": True
-            }
-        elif difficulty <= 2:
-            return {
-                "action_type": 0,
-                "response_text": "Thank you for reaching out. Our team is looking into this for you.",
-                "confidence": 0.7,
-                "needs_escalation": False
-            }
+        if difficulty >= 4:
+            return {"action_type": 2, "response_text": "Escalating to human.", "confidence": 0.9, "needs_escalation": True}
+        elif difficulty >= 2:
+            return {"action_type": 3, "response_text": "Could you provide more details?", "confidence": 0.7, "needs_escalation": False}
         else:
-            return {
-                "action_type": 3,
-                "response_text": "To better assist you, could you provide more details about your issue?",
-                "confidence": 0.6,
-                "needs_escalation": False
-            }
+            return {"action_type": 0, "response_text": "Here's the information you requested.", "confidence": 0.8, "needs_escalation": False}
